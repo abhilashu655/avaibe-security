@@ -149,6 +149,12 @@ td.wrap{white-space:normal;max-width:340px;word-break:break-word}
 .scan:before{content:"";position:absolute;inset:-1px;border-radius:50%;background:conic-gradient(from 0deg,rgba(180,107,255,.8),transparent 30%);animation:sweep 2.6s linear infinite;-webkit-mask:radial-gradient(circle,transparent 57px,#000 58px);mask:radial-gradient(circle,transparent 57px,#000 58px)}
 .scan svg{width:54px;height:54px;filter:drop-shadow(0 0 12px rgba(128,0,255,.8))}
 .si h2{font-size:22px;margin:0 0 6px}.si .mono{color:var(--p2);font-size:11px;letter-spacing:2px}
+.obanner{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:14px;margin-bottom:18px;background:linear-gradient(90deg,rgba(255,77,109,.18),rgba(255,77,109,.04));border:1px solid rgba(255,77,109,.45);color:#ffc2cd;animation:obpulse 2.4s ease-in-out infinite}
+.obanner.warn{background:linear-gradient(90deg,rgba(255,176,32,.16),rgba(255,176,32,.03));border-color:rgba(255,176,32,.45);color:#ffe0a3;animation:none}
+.obanner b{color:#fff}.obanner .oi{font-size:22px}.obanner a{color:inherit;text-decoration:underline;margin-left:auto;white-space:nowrap}
+@keyframes obpulse{50%{box-shadow:0 0 0 4px rgba(255,77,109,.12),0 0 28px rgba(255,77,109,.25)}}
+.obar{display:inline-block;width:64px;height:6px;border-radius:9px;background:rgba(255,255,255,.08);vertical-align:middle;margin-right:8px;overflow:hidden;position:relative}
+.obar i{position:absolute;inset:0 auto 0 0;border-radius:9px;background:var(--green)}.obar.warn i{background:var(--amber)}.obar.bad i{background:var(--red)}
 @media (max-width:1180px){.hero{grid-template-columns:1fr 1fr}.hero .tiles{grid-column:1/-1;order:3}.g3{grid-template-columns:1fr}}
 @media (max-width:860px){.shell{grid-template-columns:1fr}.side{display:none}.hero{grid-template-columns:1fr}.g2{grid-template-columns:1fr}.top .clock,.top .stamp{display:none}main{padding:18px 14px}}
 </style>
@@ -183,12 +189,14 @@ td.wrap{white-space:normal;max-width:340px;word-break:break-word}
   <a href="#threats"><span>⚠</span>Email threats</a>
   <a href="#intel"><span>≋</span>Threat feed</a>
   <a href="#mail"><span>✉</span>Flagged mail</a>
+  <a href="#outbound"><span>⇪</span>Outbound watch</a>
   <a href="#actions-sec"><span>✓</span>Actions</a>
   <a href="#links"><span>↗</span>Quick links</a>
   <div class="foot">TENANT · avaibe.com<br>SOURCE · Graph Security API<br>STATUS · <b>● MONITORING</b></div>
 </nav>
 <main id="app" hidden>
   <div id="msgs"></div>
+  <div id="outBanner"></div>
 
   <section class="sec" id="overview">
     <div class="hero">
@@ -258,6 +266,28 @@ td.wrap{white-space:normal;max-width:340px;word-break:break-word}
       </table>
     </div>
     <p class="note">From Microsoft Defender's email records (inbound mail). Shows flagged mail only; nothing is stored by this page.</p>
+  </section>
+
+  <section class="sec" id="outbound">
+    <div class="sh"><h2>Outbound mail watch</h2><span class="mono small muted" id="outStamp"></span></div>
+    <div id="outMsg"></div>
+    <div class="tiles" style="margin-bottom:16px">
+      <div class="tile" style="--c:var(--p)"><div class="l">Staff sending · 24h</div><div class="n" id="o-senders">—</div><div class="d" id="o-emails"></div></div>
+      <div class="tile cy" style="--c:var(--cyan)"><div class="l">External recipients · 24h</div><div class="n" id="o-ext">—</div><div class="d" id="o-int"></div></div>
+      <div class="tile warn" style="--c:var(--amber)"><div class="l">Busiest hour</div><div class="n" id="o-peak">—</div><div class="d" id="o-peak-d"></div></div>
+      <div class="tile bad" style="--c:var(--red)"><div class="l">Flagged staff</div><div class="n" id="o-flag">—</div><div class="d" id="o-flag-d">bulk or unusual sending</div></div>
+    </div>
+    <div class="g2">
+      <div class="panel"><div class="ph"><span>Recipients per hour · last 24h</span></div><div class="chartbox"><canvas id="outChart"></canvas></div></div>
+      <div class="panel"><div class="ph"><span>Microsoft sending alerts · 30 days</span></div><div id="outAlerts" class="small"><span class="muted">—</span></div></div>
+    </div>
+    <div class="tablewrap">
+      <table id="outTable">
+        <thead><tr><th>Staff</th><th>Emails sent</th><th>External recipients</th><th>Internal recipients</th><th>Busiest hour</th><th>Daily limit used</th><th>vs normal</th><th>Status</th></tr></thead>
+        <tbody><tr><td colspan="8" class="muted">—</td></tr></tbody>
+      </table>
+    </div>
+    <p class="note">Last 24 hours of mail sent by Avaibe staff, counted per recipient (one email to 10 people = 10). <b>Watch</b> = at least 30 external or 60 internal recipients in an hour, more than 100 in a day, or 3× their normal day. <b>Bulk</b> = at the sending limit (100 external or 200 internal an hour, 200 a day), where Microsoft blocks the account and emails you. Refreshes every 5 minutes.</p>
   </section>
 
   <section class="sec" id="actions-sec">
@@ -380,6 +410,7 @@ async function load() {
   let token;
   try { token = await getToken(); } catch (e) { if (e.message === "not-signed-in") return showSignIn(); msg(esc(e.message)); return; }
   loadThreats(token);
+  loadOutbound(token);
   try {
     const [scores, profiles] = await Promise.all([
       graph(`/security/secureScores?$top=${CONFIG.historyDays}`, token),
@@ -493,6 +524,100 @@ document.querySelectorAll("#range button").forEach((b) => b.onclick = async () =
   document.querySelectorAll("#range button").forEach((x) => x.classList.toggle("on", x === b));
   RANGE = +b.dataset.d; try { await loadThreats(await getToken()); } catch (e) { threatNote(e); }
 });
+
+/* ===== OUTBOUND MAIL WATCH ===== */
+const OUT = { extHr: 100, intHr: 200, day: 200, warnExtHr: 30, warnIntHr: 60, warnDay: 100 };
+let ochart;
+async function loadOutbound(token) {
+  $("outMsg").innerHTML = "";
+  const base = `EmailEvents | where SenderFromDomain =~ "avaibe.com" and EmailDirection in ("Outbound","Intra-org")`;
+  const qHour = `${base} | where Timestamp > ago(24h) | summarize ext=countif(EmailDirection == "Outbound"), int=countif(EmailDirection == "Intra-org"), emails=dcount(NetworkMessageId) by Sender=tolower(SenderFromAddress), Hour=bin(Timestamp, 1h)`;
+  const qBase = `${base} | where Timestamp between (ago(8d) .. ago(1d)) | summarize rec=count() by Sender=tolower(SenderFromAddress), Day=bin(Timestamp, 1d) | summarize avgDay=avg(rec), days=count() by Sender`;
+  try {
+    const [hours, baseRows] = await Promise.all([hunt(qHour, token), hunt(qBase, token).catch(() => [])]);
+    const normal = new Map(baseRows.map((r) => [r.Sender, (r.avgDay || 0) * (r.days || 0) / 7]));
+    const ppl = new Map();
+    for (const h of hours) {
+      const p = ppl.get(h.Sender) || { sender: h.Sender, ext: 0, int: 0, emails: 0, peakExt: 0, peakInt: 0, peakAt: null };
+      p.ext += h.ext; p.int += h.int; p.emails += h.emails;
+      if (h.ext + h.int > p.peakExt + p.peakInt) { p.peakExt = h.ext; p.peakInt = h.int; p.peakAt = h.Hour; }
+      ppl.set(h.Sender, p);
+    }
+    const rows = [...ppl.values()].map((p) => {
+      const total = p.ext + p.int, norm = normal.get(p.sender) || 0;
+      const bulk = p.peakExt >= OUT.extHr || p.peakInt >= OUT.intHr || total >= OUT.day;
+      const watch = !bulk && (p.peakExt >= OUT.warnExtHr || p.peakInt >= OUT.warnIntHr || total > OUT.warnDay || (norm >= 5 && total >= 30 && total > norm * 3));
+      const why = bulk ? (p.peakExt >= OUT.extHr ? `${p.peakExt} external in one hour` : p.peakInt >= OUT.intHr ? `${p.peakInt} internal in one hour` : `${total} recipients today`)
+        : watch ? (p.peakExt >= OUT.warnExtHr ? `${p.peakExt} external in one hour` : p.peakInt >= OUT.warnIntHr ? `${p.peakInt} internal in one hour` : total > OUT.warnDay ? `${total} recipients today` : `${Math.round(total / Math.max(1, norm))}× their normal day`) : "";
+      return { ...p, total, norm, status: bulk ? "bulk" : watch ? "watch" : "ok", why };
+    }).sort((a, b) => ({ bulk: 0, watch: 1, ok: 2 }[a.status] - { bulk: 0, watch: 1, ok: 2 }[b.status]) || b.total - a.total);
+    drawOutbound(rows, hours);
+  } catch (e) {
+    $("outMsg").innerHTML = e.status === 403 ? '<div class="info">Your account can\'t read Defender email data.</div>' : '<div class="err">Couldn\'t load outbound mail: ' + esc(e.message) + '</div>';
+    $("outTable").querySelector("tbody").innerHTML = '<tr><td colspan="8" class="muted">—</td></tr>';
+  }
+  try {
+    const since = new Date(Date.now() - 30 * 86400000).toISOString();
+    const a = await graph(`/security/alerts_v2?$filter=createdDateTime ge ${since}&$top=100`, token);
+    const rel = (a.value || []).filter((r) => /send|restricted|forward|outbound|spam/i.test(r.title || "")).sort((x, y) => x.createdDateTime < y.createdDateTime ? 1 : -1);
+    const open = rel.filter((r) => r.status !== "resolved");
+    $("outAlerts").innerHTML = rel.length ? `<table><thead><tr><th>When</th><th>Alert</th><th>Status</th></tr></thead><tbody>${rel.slice(0, 8).map((r) => `<tr>
+      <td class="num">${new Date(r.createdDateTime).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+      <td class="wrap">${/^https:\/\//.test(r.alertWebUrl || "") ? `<a href="${esc(r.alertWebUrl)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}</td>
+      <td><span class="pill ${r.status === "resolved" ? "p-done" : "p-open"}">${esc(r.status)}</span></td></tr>`).join("")}</tbody></table>`
+      : '<div class="empty" style="color:var(--muted);border-color:var(--line)">No sending-limit, restricted-user or forwarding alerts in 30 days.</div>';
+    if (open.length) outBannerAlert = `Microsoft alert: <b>${esc(open[0].title)}</b>${open.length > 1 ? ` (+${open.length - 1} more)` : ""}`;
+    else outBannerAlert = "";
+    paintBanner();
+  } catch (e) { $("outAlerts").innerHTML = `<span class="muted">Couldn't load alerts: ${esc(e.message)}</span>`; }
+  $("outStamp").textContent = "Checked " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+let outBannerRows = [], outBannerAlert = "";
+function paintBanner() {
+  const bulk = outBannerRows.filter((r) => r.status === "bulk"), watch = outBannerRows.filter((r) => r.status === "watch");
+  const who = (list) => list.slice(0, 3).map((r) => `<b>${esc(r.sender.split("@")[0])}</b> (${esc(r.why)})`).join(", ") + (list.length > 3 ? ` and ${list.length - 3} more` : "");
+  let html = "";
+  if (bulk.length || outBannerAlert) html = `<div class="obanner"><span class="oi">⚠</span><div>${bulk.length ? `Bulk sending detected: ${who(bulk)}. Check whether the account is compromised.` : ""}${bulk.length && outBannerAlert ? "<br>" : ""}${outBannerAlert}</div><a href="#outbound">Review</a></div>`;
+  else if (watch.length) html = `<div class="obanner warn"><span class="oi">◔</span><div>Unusual sending: ${who(watch)}.</div><a href="#outbound">Review</a></div>`;
+  $("outBanner").innerHTML = html;
+}
+function drawOutbound(rows, hours) {
+  outBannerRows = rows; paintBanner();
+  const sum = (k) => rows.reduce((t, r) => t + r[k], 0);
+  $("o-senders").textContent = rows.length;
+  $("o-emails").textContent = sum("emails") + " emails sent";
+  $("o-ext").textContent = sum("ext");
+  $("o-int").textContent = sum("int") + " internal recipients";
+  const top = [...rows].sort((a, b) => (b.peakExt + b.peakInt) - (a.peakExt + a.peakInt))[0];
+  $("o-peak").textContent = top ? top.peakExt + top.peakInt : 0;
+  $("o-peak-d").textContent = top ? `${top.sender.split("@")[0]} · ${new Date(top.peakAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "no mail sent";
+  const flagged = rows.filter((r) => r.status !== "ok");
+  $("o-flag").textContent = flagged.length;
+  $("o-flag").parentElement.className = "tile " + (rows.some((r) => r.status === "bulk") ? "bad" : flagged.length ? "warn" : "ok");
+  const pill = { bulk: ["p-open", "Bulk"], watch: ["p-part", "Watch"], ok: ["p-done", "Normal"] };
+  $("outTable").querySelector("tbody").innerHTML = rows.length ? rows.map((r) => {
+    const used = Math.min(100, r.total / OUT.day * 100), cls = r.status === "bulk" ? "bad" : r.status === "watch" ? "warn" : "";
+    const vs = r.norm >= 1 ? (r.total >= r.norm ? `<span class="${r.total > r.norm * 3 ? "down" : ""}">${(r.total / r.norm).toFixed(1)}×</span>` : `${(r.total / r.norm).toFixed(1)}×`) : '<span class="muted">new</span>';
+    return `<tr>
+      <td class="wrap"><b>${esc(r.sender.split("@")[0])}</b><br><span class="muted small">${esc(r.sender)}</span></td>
+      <td class="num">${r.emails}</td><td class="num">${r.ext}</td><td class="num">${r.int}</td>
+      <td class="num">${r.peakExt + r.peakInt} <span class="muted">at ${new Date(r.peakAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></td>
+      <td class="num"><span class="obar ${cls}"><i style="width:${used}%"></i></span>${r.total} / ${OUT.day}</td>
+      <td class="num">${vs}</td>
+      <td><span class="pill ${pill[r.status][0]}">${pill[r.status][1]}</span>${r.why ? `<div class="small muted" style="margin-top:4px">${esc(r.why)}</div>` : ""}</td></tr>`;
+  }).join("") : '<tr><td colspan="8" class="muted">No mail sent by staff in the last 24 hours.</td></tr>';
+  // chart: external vs internal recipients per hour
+  const now = Date.now(), slots = [];
+  for (let i = 23; i >= 0; i--) { const t = new Date(now - i * 3600e3); t.setMinutes(0, 0, 0); slots.push(t.getTime()); }
+  const by = (k) => slots.map((t) => hours.filter((h) => Math.abs(Date.parse(h.Hour) - t) < 1800e3).reduce((s, h) => s + h[k], 0));
+  if (ochart) ochart.destroy();
+  if (!window.Chart) return;
+  ochart = new Chart($("outChart"), { type: "bar", data: { labels: slots.map((t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })), datasets: [
+    { label: "External", data: by("ext"), backgroundColor: "#2ee6d6", borderRadius: 3, stack: "a", maxBarThickness: 16 },
+    { label: "Internal", data: by("int"), backgroundColor: "#8000ff", borderRadius: 3, stack: "a", maxBarThickness: 16 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { boxWidth: 8, boxHeight: 8, usePointStyle: true } } }, scales: { x: { stacked: true, grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } } } });
+}
+setInterval(async () => { if (!$("app").hidden && document.visibilityState === "visible") { try { loadOutbound(await getToken()); } catch {} } }, 5 * 60000);
 
 function fmt(n, d = 2) { return (Math.round(n * 10 ** d) / 10 ** d).toLocaleString(undefined, { maximumFractionDigits: d }); }
 
