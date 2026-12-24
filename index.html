@@ -531,10 +531,11 @@ let ochart;
 async function loadOutbound(token) {
   $("outMsg").innerHTML = "";
   const base = `EmailEvents | where SenderFromDomain =~ "avaibe.com" and EmailDirection in ("Outbound","Intra-org")`;
-  const qHour = `${base} | where Timestamp > ago(24h) | summarize ext=countif(EmailDirection == "Outbound"), int=countif(EmailDirection == "Intra-org"), emails=dcount(NetworkMessageId) by Sender=tolower(SenderFromAddress), Hour=bin(Timestamp, 1h)`;
+  const qHour = `${base} | where Timestamp > ago(24h) | summarize ext=countif(EmailDirection == "Outbound"), intra=countif(EmailDirection == "Intra-org"), emails=dcount(NetworkMessageId) by Sender=tolower(SenderFromAddress), Hour=bin(Timestamp, 1h)`;
   const qBase = `${base} | where Timestamp between (ago(8d) .. ago(1d)) | summarize rec=count() by Sender=tolower(SenderFromAddress), Day=bin(Timestamp, 1d) | summarize avgDay=avg(rec), days=count() by Sender`;
   try {
-    const [hours, baseRows] = await Promise.all([hunt(qHour, token), hunt(qBase, token).catch(() => [])]);
+    const [hours0, baseRows] = await Promise.all([hunt(qHour, token), hunt(qBase, token).catch(() => [])]);
+    const hours = hours0.map((h) => ({ ...h, int: h.intra ?? 0 }));
     const normal = new Map(baseRows.map((r) => [r.Sender, (r.avgDay || 0) * (r.days || 0) / 7]));
     const ppl = new Map();
     for (const h of hours) {
