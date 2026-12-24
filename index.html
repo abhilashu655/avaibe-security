@@ -130,7 +130,7 @@ td.wrap{white-space:normal;max-width:340px;word-break:break-word}
 .p-open{color:var(--red);background:rgba(255,77,109,.1);border:1px solid rgba(255,77,109,.28)}
 .p-risk{color:#9aa3b8;background:rgba(255,255,255,.05);border:1px solid var(--line2)}
 .sev-high{color:var(--red);background:rgba(255,77,109,.1)}.sev-medium{color:var(--amber);background:rgba(255,176,32,.1)}.sev-low,.sev-informational{color:var(--cyan);background:rgba(46,230,214,.08)}
-#alerts table th{position:static}
+#alerts table th,#outAlerts table th,#geoBox table th,#rulesBox table th,#linksBox table th,#targetBox table th,#zapBox table th,#acadBox table th{position:static}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}.seg button{border:none;border-radius:0;background:transparent;font-family:var(--mono);font-size:12px}
 .seg button.on{background:linear-gradient(135deg,#8000ff,#a640ff);color:#fff}
 .right{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -190,6 +190,7 @@ td.wrap{white-space:normal;max-width:340px;word-break:break-word}
   <a href="#intel"><span>≋</span>Threat feed</a>
   <a href="#mail"><span>✉</span>Flagged mail</a>
   <a href="#outbound"><span>⇪</span>Outbound watch</a>
+  <a href="#identity"><span>◎</span>Identity &amp; data</a>
   <a href="#actions-sec"><span>✓</span>Actions</a>
   <a href="#links"><span>↗</span>Quick links</a>
   <div class="foot">TENANT · avaibe.com<br>SOURCE · Graph Security API<br>STATUS · <b>● MONITORING</b></div>
@@ -288,6 +289,36 @@ td.wrap{white-space:normal;max-width:340px;word-break:break-word}
       </table>
     </div>
     <p class="note">Last 24 hours of mail sent by Avaibe staff, counted per recipient (one email to 10 people = 10). <b>Watch</b> = at least 30 external or 60 internal recipients in an hour, more than 100 in a day, or 3× their normal day. <b>Bulk</b> = at the sending limit (100 external or 200 internal an hour, 200 a day), where Microsoft blocks the account and emails you. Refreshes every 5 minutes.</p>
+  </section>
+
+  <section class="sec" id="identity">
+    <div class="sh"><h2>Identity &amp; data</h2><span class="mono small muted" id="idStamp"></span></div>
+    <div id="idMsg"></div>
+    <div class="tiles" style="margin-bottom:16px">
+      <div class="tile" style="--c:var(--green)" id="t-mfa"><div class="l">Staff with strong MFA</div><div class="n" id="i-mfa">—</div><div class="d" id="i-mfa-d"></div></div>
+      <div class="tile" style="--c:var(--red)" id="t-geo"><div class="l">Sign-ins outside UAE / India · 7d</div><div class="n" id="i-geo">—</div><div class="d" id="i-geo-d"></div></div>
+      <div class="tile" style="--c:var(--amber)" id="t-rules"><div class="l">Mailbox rules changed · 7d</div><div class="n" id="i-rules">—</div><div class="d" id="i-rules-d"></div></div>
+      <div class="tile" style="--c:var(--cyan)" id="t-links"><div class="l">"Anyone" links · 7d</div><div class="n" id="i-links">—</div><div class="d" id="i-links-d"></div></div>
+      <div class="tile" style="--c:var(--p)" id="t-acad"><div class="l">Security course done</div><div class="n" id="i-acad">—</div><div class="d" id="i-acad-d"></div></div>
+    </div>
+
+    <div class="g2">
+      <div class="panel"><div class="ph"><span>MFA coverage</span><span class="small" id="mfaNote"></span></div><div class="tablewrap" style="max-height:380px;border:none"><table id="mfaTable"><thead><tr><th>Staff</th><th>MFA</th><th>Methods</th></tr></thead><tbody><tr><td colspan="3" class="muted">—</td></tr></tbody></table></div></div>
+      <div class="panel"><div class="ph"><span>Sign-ins by country · last 7 days</span></div><div id="geoBox" class="small"><span class="muted">—</span></div></div>
+    </div>
+
+    <div class="g2">
+      <div class="panel"><div class="ph"><span>Inbox &amp; forwarding rule changes</span><span class="small muted">account-takeover sign</span></div><div id="rulesBox" class="small"><span class="muted">—</span></div></div>
+      <div class="panel"><div class="ph"><span>Files shared with "Anyone" or outsiders</span></div><div id="linksBox" class="small"><span class="muted">—</span></div></div>
+    </div>
+
+    <div class="g2">
+      <div class="panel"><div class="ph"><span>Most targeted staff · phishing &amp; malware · 30d</span></div><div id="targetBox" class="small"><span class="muted">—</span></div></div>
+      <div class="panel"><div class="ph"><span>Pulled back after delivery · 30d</span><span class="small muted">may have been seen</span></div><div id="zapBox" class="small"><span class="muted">—</span></div></div>
+    </div>
+
+    <div class="panel"><div class="ph"><span>Cyber Security Essentials · completion</span><span class="small muted" id="acadDue"></span></div><div id="acadBox" class="small"><span class="muted">—</span></div></div>
+    <p class="note">Sign-in, MFA and directory data come from Microsoft Entra; mailbox rules and sharing come from the Microsoft 365 audit log, which Microsoft compiles on request (usually 5–15 minutes; the last report is reused for up to 6 hours). Nothing is stored by this page.</p>
   </section>
 
   <section class="sec" id="actions-sec">
@@ -411,6 +442,7 @@ async function load() {
   try { token = await getToken(); } catch (e) { if (e.message === "not-signed-in") return showSignIn(); msg(esc(e.message)); return; }
   loadThreats(token);
   loadOutbound(token);
+  loadIdentity();
   try {
     const [scores, profiles] = await Promise.all([
       graph(`/security/secureScores?$top=${CONFIG.historyDays}`, token),
@@ -619,6 +651,250 @@ function drawOutbound(rows, hours) {
     options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { boxWidth: 8, boxHeight: 8, usePointStyle: true } } }, scales: { x: { stacked: true, grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } } } });
 }
 setInterval(async () => { if (!$("app").hidden && document.visibilityState === "visible") { try { loadOutbound(await getToken()); } catch {} } }, 5 * 60000);
+
+/* ===== IDENTITY & DATA ===== */
+const ID_SCOPES = ["Directory.Read.All", "UserAuthenticationMethod.Read.All", "AuditLog.Read.All", "AuditLogsQuery.Read.All", "Sites.ReadWrite.All"];
+const HOME_COUNTRIES = ["AE", "IN"];
+const COUNTRY = { AE: "UAE", IN: "India", SA: "Saudi Arabia", US: "United States", GB: "United Kingdom", DE: "Germany", NL: "Netherlands", IE: "Ireland", SG: "Singapore", QA: "Qatar", OM: "Oman", KW: "Kuwait", BH: "Bahrain", PK: "Pakistan", RU: "Russia", CN: "China", NG: "Nigeria", FR: "France" };
+const cname = (c) => COUNTRY[c] || c || "Unknown";
+const AUDIT_OPS = ["New-InboxRule", "Set-InboxRule", "UpdateInboxRules", "Set-Mailbox", "AnonymousLinkCreated", "SharingInvitationCreated", "AddedToSecureLink", "CompanyLinkCreated"];
+const fmtWhen = (t) => new Date(t).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const nm = (upn) => String(upn || "").split("@")[0];
+let idToken = null;
+
+async function getIdToken(interactive = false) {
+  const account = pca.getActiveAccount() || pca.getAllAccounts()[0];
+  if (!account) throw new Error("not-signed-in");
+  try { return (await pca.acquireTokenSilent({ scopes: ID_SCOPES, account })).accessToken; }
+  catch (e) {
+    if (!interactive) { const err = new Error("consent-needed"); err.inner = e; throw err; }
+    if (inIframe) return (await pca.acquireTokenPopup({ scopes: ID_SCOPES, account })).accessToken;
+    await pca.acquireTokenRedirect({ scopes: ID_SCOPES, account }); throw e;
+  }
+}
+async function gbatch(paths, token) {
+  const out = {};
+  for (let i = 0; i < paths.length; i += 20) {
+    const reqs = paths.slice(i, i + 20).map((url, j) => ({ id: String(i + j), method: "GET", url }));
+    const res = await fetch(GRAPH + "/$batch", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ requests: reqs }) });
+    if (!res.ok) throw new Error("batch " + res.status);
+    for (const r of (await res.json()).responses || []) out[r.id] = r;
+  }
+  return paths.map((_, i) => out[String(i)]);
+}
+function setTile(id, cls) { const t = $(id); if (t) t.className = "tile " + (cls || ""); }
+
+async function loadIdentity() {
+  $("idMsg").innerHTML = "";
+  let token;
+  try { token = await getIdToken(false); idToken = token; }
+  catch (e) {
+    if (e.message === "not-signed-in") return;
+    $("idMsg").innerHTML = `<div class="info">This section needs 4 extra read-only permissions (sign-in log, audit log, MFA methods, directory). <button class="primary" id="idConsent" style="margin-left:10px;padding:6px 12px">Approve and load</button></div>`;
+    $("idConsent").onclick = async () => { try { await getIdToken(true); loadIdentity(); } catch (x) { $("idMsg").innerHTML = `<div class="err">Couldn't get permission: ${esc(x.message)}</div>`; } };
+    return;
+  }
+  const htoken = await getToken().catch(() => null);
+  await Promise.allSettled([loadMfa(token), loadSignins(token), loadAudit(token), htoken ? loadTargets(htoken) : null, loadAcademy(token)]);
+  $("idStamp").textContent = "Checked " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/* --- MFA coverage --- */
+const STRONG = ["microsoftAuthenticatorAuthenticationMethod", "fido2AuthenticationMethod", "softwareOathAuthenticationMethod", "windowsHelloForBusinessAuthenticationMethod", "platformCredentialAuthenticationMethod", "passkeyAuthenticationMethod"];
+const MLABEL = { microsoftAuthenticatorAuthenticationMethod: "Authenticator app", fido2AuthenticationMethod: "Security key / passkey", softwareOathAuthenticationMethod: "Code app", windowsHelloForBusinessAuthenticationMethod: "Windows Hello", platformCredentialAuthenticationMethod: "Platform passkey", passkeyAuthenticationMethod: "Passkey", phoneAuthenticationMethod: "Phone (SMS/call)", emailAuthenticationMethod: "Email", temporaryAccessPassAuthenticationMethod: "Temporary pass" };
+async function loadMfa(token) {
+  try {
+    const users = (await graphAll(`/users?$filter=accountEnabled eq true and userType eq 'Member'&$select=id,displayName,userPrincipalName,assignedLicenses&$top=999`, token)).filter((u) => (u.assignedLicenses || []).length);
+    let admins = new Set();
+    try { const roles = await graph(`/directoryRoles?$expand=members($select=id)`, token); for (const r of roles.value || []) if (/Administrator/i.test(r.displayName)) (r.members || []).forEach((m) => admins.add(m.id)); } catch {}
+    const res = await gbatch(users.map((u) => `/users/${u.id}/authentication/methods`), token);
+    const rows = users.map((u, i) => {
+      const types = ((res[i]?.body?.value) || []).map((m) => (m["@odata.type"] || "").replace("#microsoft.graph.", "")).filter((t) => t !== "passwordAuthenticationMethod");
+      const lvl = res[i]?.status !== 200 ? "unknown" : types.some((t) => STRONG.includes(t)) ? "strong" : types.includes("phoneAuthenticationMethod") ? "weak" : "none";
+      return { name: u.displayName, upn: u.userPrincipalName, admin: admins.has(u.id), lvl, types: [...new Set(types)] };
+    }).sort((a, b) => ({ none: 0, weak: 1, unknown: 2, strong: 3 }[a.lvl] - { none: 0, weak: 1, unknown: 2, strong: 3 }[b.lvl]) || a.name.localeCompare(b.name));
+    const strong = rows.filter((r) => r.lvl === "strong").length, none = rows.filter((r) => r.lvl === "none");
+    $("i-mfa").textContent = `${strong}/${rows.length}`;
+    $("i-mfa-d").textContent = none.length ? `${none.length} with no MFA at all` : rows.some((r) => r.lvl === "weak") ? "some on SMS only" : "everyone covered";
+    setTile("t-mfa", none.some((r) => r.admin) || none.length ? "bad" : strong < rows.length ? "warn" : "ok");
+    $("mfaNote").innerHTML = none.some((r) => r.admin) ? '<span class="down">An admin has no MFA</span>' : "";
+    const pill = { strong: ["p-done", "Strong"], weak: ["p-part", "SMS only"], none: ["p-open", "None"], unknown: ["p-risk", "Unknown"] };
+    $("mfaTable").querySelector("tbody").innerHTML = rows.map((r) => `<tr><td class="wrap"><b>${esc(r.name)}</b>${r.admin ? ' <span class="pill p-risk" style="padding:1px 7px;font-size:10px">ADMIN</span>' : ""}<br><span class="muted small">${esc(r.upn)}</span></td>
+      <td><span class="pill ${pill[r.lvl][0]}">${pill[r.lvl][1]}</span></td><td class="wrap small">${r.types.map((t) => esc(MLABEL[t] || t)).join(", ") || '<span class="muted">password only</span>'}</td></tr>`).join("");
+  } catch (e) { $("mfaTable").querySelector("tbody").innerHTML = `<tr><td colspan="3" class="muted">Couldn't load MFA: ${esc(e.message)}</td></tr>`; }
+}
+
+/* --- Sign-ins by country --- */
+async function loadSignins(token) {
+  const since = new Date(Date.now() - 7 * 86400000).toISOString();
+  try {
+    const rows = await graphAll(`/auditLogs/signIns?$filter=createdDateTime ge ${since}&$top=500&$select=createdDateTime,userPrincipalName,ipAddress,location,status,appDisplayName,clientAppUsed`, token, 3000);
+    const by = new Map(); let fails = 0;
+    for (const s of rows) {
+      const c = s.location?.countryOrRegion || "?"; const ok = !(s.status?.errorCode);
+      if (!ok) fails++;
+      const k = c; const g = by.get(k) || { c, ok: 0, fail: 0, users: new Set(), cities: new Set() };
+      ok ? g.ok++ : g.fail++; g.users.add(nm(s.userPrincipalName)); if (s.location?.city) g.cities.add(s.location.city); by.set(k, g);
+    }
+    const away = rows.filter((s) => s.location?.countryOrRegion && !HOME_COUNTRIES.includes(s.location.countryOrRegion));
+    const awayOk = away.filter((s) => !(s.status?.errorCode));
+    $("i-geo").textContent = away.length;
+    $("i-geo-d").textContent = away.length ? `${awayOk.length} succeeded · ${away.length - awayOk.length} failed` : `${rows.length} sign-ins, all from UAE/India`;
+    setTile("t-geo", awayOk.length ? "bad" : away.length ? "warn" : "ok");
+    const list = [...by.values()].sort((a, b) => (b.ok + b.fail) - (a.ok + a.fail));
+    $("geoBox").innerHTML = rows.length ? `<table><thead><tr><th>Country</th><th>Successful</th><th>Failed</th><th>Who</th></tr></thead><tbody>${list.map((g) => `<tr>
+      <td class="wrap"><b class="${HOME_COUNTRIES.includes(g.c) ? "" : "down"}">${esc(cname(g.c))}</b>${g.cities.size ? `<br><span class="muted small">${esc([...g.cities].slice(0, 3).join(", "))}</span>` : ""}</td>
+      <td class="num">${g.ok}</td><td class="num ${g.fail ? "down" : ""}">${g.fail}</td><td class="wrap small">${esc([...g.users].slice(0, 6).join(", "))}${g.users.size > 6 ? " …" : ""}</td></tr>`).join("")}</tbody></table>
+      ${awayOk.length ? `<div class="err" style="margin:12px 0 0">Successful sign-in from outside UAE/India: ${awayOk.slice(0, 4).map((s) => `<b>${esc(nm(s.userPrincipalName))}</b> from ${esc(cname(s.location.countryOrRegion))} (${fmtWhen(s.createdDateTime)})`).join("; ")}. If they weren't travelling, reset their password and revoke sessions.</div>` : ""}
+      <div class="note">${fails} failed sign-ins in total · ${rows.length} sign-ins in 7 days</div>`
+      : '<span class="muted">No sign-ins recorded in the last 7 days.</span>';
+  } catch (e) {
+    const premium = /premium|P1|license|NonPremium/i.test(e.message);
+    $("i-geo").textContent = "N/A"; $("i-geo-d").textContent = premium ? "needs Entra ID P1" : "unavailable";
+    $("geoBox").innerHTML = premium ? '<div class="info">Microsoft only shares the sign-in log (with countries) through its API on Entra ID P1, included in Business Premium. On Business Basic you can still view the last 7 days in <a href="https://entra.microsoft.com/#view/Microsoft_AAD_IAM/SignInEventsV3Blade" target="_blank" rel="noopener">Entra → Sign-in logs</a>.</div>' : `<span class="muted">Couldn't load sign-ins: ${esc(e.message)}</span>`;
+  }
+}
+
+/* --- Audit log: mailbox rules + sharing --- */
+let auditPoll;
+async function loadAudit(token) {
+  clearTimeout(auditPoll);
+  try {
+    const qs = (await graph(`/security/auditLog/queries`, token)).value || [];
+    const mine = qs.filter((q) => /^AvaibeSOC-7d/.test(q.displayName || "")).sort((a, b) => (a.displayName < b.displayName ? 1 : -1));
+    const fresh = mine.find((q) => q.status === "succeeded" && Date.now() - Date.parse(q.filterEndDateTime) < 6 * 3600e3);
+    const running = mine.find((q) => ["notStarted", "running"].includes(q.status) && Date.now() - Date.parse(q.filterEndDateTime) < 2 * 3600e3);
+    const last = mine.find((q) => q.status === "succeeded");
+    if (fresh) return drawAudit(await auditRecords(fresh.id, token), fresh);
+    if (last) drawAudit(await auditRecords(last.id, token), last, true);
+    let q = running;
+    if (!q) {
+      const end = new Date(), start = new Date(end - 7 * 86400000);
+      q = await (await fetch(GRAPH + "/security/auditLog/queries", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ displayName: "AvaibeSOC-7d " + end.toISOString().slice(0, 16), filterStartDateTime: start.toISOString(), filterEndDateTime: end.toISOString(), operationFilters: AUDIT_OPS }) })).json();
+      if (q.error) throw new Error(q.error.message);
+    }
+    if (!last) { $("rulesBox").innerHTML = $("linksBox").innerHTML = '<span class="muted">Microsoft is compiling the audit report (usually 5–15 minutes). This updates by itself.</span>'; $("i-rules").textContent = $("i-links").textContent = "…"; }
+    const poll = async () => {
+      try {
+        const st = await graph(`/security/auditLog/queries/${q.id}`, token);
+        if (st.status === "succeeded") return drawAudit(await auditRecords(q.id, token), st);
+        if (st.status === "failed" || st.status === "cancelled") throw new Error("audit query " + st.status);
+        auditPoll = setTimeout(poll, 30000);
+      } catch (e) { $("rulesBox").innerHTML = `<span class="muted">Audit log: ${esc(e.message)}</span>`; }
+    };
+    auditPoll = setTimeout(poll, 20000);
+  } catch (e) {
+    const msgTxt = /Forbidden|403|permission/i.test(e.message) ? "Your account can't read the audit log." : "Couldn't load the audit log: " + esc(e.message);
+    $("rulesBox").innerHTML = $("linksBox").innerHTML = `<span class="muted">${msgTxt}</span>`; $("i-rules").textContent = $("i-links").textContent = "N/A";
+  }
+}
+async function auditRecords(id, token) { return graphAll(`/security/auditLog/queries/${id}/records?$top=500`, token, 3000); }
+function ruleSummary(r) {
+  const ad = r.auditData || {}, P = {}; (ad.Parameters || []).forEach((p) => P[p.Name] = p.Value);
+  const parts = [];
+  if (P.ForwardTo || P.ForwardAsAttachmentTo || P.RedirectTo) parts.push("forwards to " + (P.ForwardTo || P.ForwardAsAttachmentTo || P.RedirectTo));
+  if (P.ForwardingSmtpAddress || P.ForwardingAddress) parts.push("mailbox forwarding to " + (P.ForwardingSmtpAddress || P.ForwardingAddress).replace(/^smtp:/i, ""));
+  if (P.DeleteMessage === "True") parts.push("deletes messages");
+  if (P.MoveToFolder) parts.push("moves to " + P.MoveToFolder);
+  if (P.MarkAsRead === "True") parts.push("marks read");
+  if (P.SubjectContainsWords || P.BodyContainsWords) parts.push("matches “" + String(P.SubjectContainsWords || P.BodyContainsWords).slice(0, 40) + "”");
+  if (P.Name) parts.unshift("“" + P.Name + "”");
+  const risky = /forward|redirect|deletes|marks read/i.test(parts.join(" ")) || /^(RSS|\.|\s*)$/.test(P.Name || "x");
+  return { text: parts.join(" · ") || (r.operation === "UpdateInboxRules" ? "rule edited in Outlook" : r.operation), risky, external: /@(?!avaibe\.com)/i.test(parts.join(" ")) };
+}
+function drawAudit(recs, q, stale = false) {
+  const rules = recs.filter((r) => /InboxRule|Set-Mailbox/.test(r.operation)).map((r) => ({ ...r, s: ruleSummary(r) })).filter((r) => r.operation !== "Set-Mailbox" || /forward/i.test(r.s.text))
+    .sort((a, b) => (a.createdDateTime < b.createdDateTime ? 1 : -1));
+  const ext = rules.filter((r) => r.s.external), risky = rules.filter((r) => r.s.risky);
+  $("i-rules").textContent = rules.length;
+  $("i-rules-d").textContent = ext.length ? `${ext.length} forward outside Avaibe` : risky.length ? `${risky.length} forward/delete/hide` : rules.length ? "none forward outside" : "no changes";
+  setTile("t-rules", ext.length ? "bad" : risky.length ? "warn" : "ok");
+  const when = `<div class="note">Audit report for ${fmtWhen(q.filterStartDateTime)} – ${fmtWhen(q.filterEndDateTime)}${stale ? " · refreshing in the background" : ""}</div>`;
+  $("rulesBox").innerHTML = (rules.length ? `<table><thead><tr><th>When</th><th>Who</th><th>Rule</th></tr></thead><tbody>${rules.slice(0, 25).map((r) => `<tr>
+    <td class="num">${fmtWhen(r.createdDateTime)}</td><td><b>${esc(nm(r.userPrincipalName))}</b></td>
+    <td class="wrap"><span class="${r.s.external ? "down" : r.s.risky ? "" : "muted"}">${esc(r.s.text)}</span>${r.s.external ? ' <span class="pill p-open" style="padding:1px 7px;font-size:10px">EXTERNAL</span>' : ""}</td></tr>`).join("")}</tbody></table>`
+    : '<div class="empty" style="color:var(--muted);border-color:var(--line)">No inbox or forwarding rules created or changed in 7 days.</div>') + when;
+  const links = recs.filter((r) => /AnonymousLinkCreated|SharingInvitationCreated|AddedToSecureLink|CompanyLinkCreated/.test(r.operation)).map((r) => {
+    const ad = r.auditData || {}; const target = ad.TargetUserOrGroupName || ad.TargetUserOrGroupType || "";
+    const anyone = r.operation === "AnonymousLinkCreated", outsider = /@/.test(target) && !/avaibe\.com$/i.test(target);
+    return { when: r.createdDateTime, who: nm(r.userPrincipalName), file: ad.SourceFileName || (ad.ObjectId || r.objectId || "").split("/").pop(), url: ad.ObjectId || "", anyone, outsider, target, personal: /@(gmail|yahoo|hotmail|outlook|live|icloud|proton)\./i.test(target) };
+  }).filter((l) => l.anyone || l.outsider).sort((a, b) => (a.when < b.when ? 1 : -1));
+  const anyone = links.filter((l) => l.anyone), personal = links.filter((l) => l.personal);
+  $("i-links").textContent = anyone.length;
+  $("i-links-d").textContent = `${links.length - anyone.length} shared with outsiders${personal.length ? ` · ${personal.length} to personal email` : ""}`;
+  setTile("t-links", personal.length ? "bad" : anyone.length ? "warn" : "ok");
+  $("linksBox").innerHTML = (links.length ? `<table><thead><tr><th>When</th><th>Who</th><th>File</th><th>Shared with</th></tr></thead><tbody>${links.slice(0, 25).map((l) => `<tr>
+    <td class="num">${fmtWhen(l.when)}</td><td><b>${esc(l.who)}</b></td><td class="wrap">${/^https:\/\//.test(l.url) ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.file || "file")}</a>` : esc(l.file || "file")}</td>
+    <td class="wrap">${l.anyone ? '<span class="pill p-part">Anyone with link</span>' : `<span class="${l.personal ? "down" : ""}">${esc(l.target)}</span>`}</td></tr>`).join("")}</tbody></table>`
+    : '<div class="empty" style="color:var(--muted);border-color:var(--line)">No "Anyone" links or outside sharing in 7 days.</div>') + when;
+}
+
+/* --- Most targeted staff + pulled back after delivery --- */
+async function loadTargets(token) {
+  const qTop = `EmailEvents | where Timestamp > ago(30d) and EmailDirection == "Inbound" | where ThreatTypes has_any ("Phish","Malware")
+    | summarize Attacks=count(), Delivered=countif(DeliveryAction == "Delivered"), Senders=dcount(SenderFromDomain), Last=max(Timestamp) by Recipient=tolower(RecipientEmailAddress) | top 10 by Attacks desc`;
+  const qZap = `EmailPostDeliveryEvents | where Timestamp > ago(30d)
+    | join kind=leftouter (EmailEvents | where Timestamp > ago(31d) | project NetworkMessageId, RecipientEmailAddress, SenderFromAddress, Subject) on NetworkMessageId, RecipientEmailAddress
+    | join kind=leftouter (UrlClickEvents | where Timestamp > ago(31d) | summarize Clicks=count() by NetworkMessageId, AccountUpn=tolower(AccountUpn)) on NetworkMessageId
+    | project Timestamp, ActionType, ActionResult, Recipient=tolower(RecipientEmailAddress), SenderFromAddress, Subject, Clicks | top 50 by Timestamp desc`;
+  try {
+    const [top, zap] = await Promise.all([hunt(qTop, token), hunt(qZap, token)]);
+    const max = Math.max(1, ...top.map((t) => t.Attacks));
+    $("targetBox").innerHTML = top.length ? `<table><thead><tr><th>Staff</th><th>Phishing / malware</th><th>Reached inbox</th><th>Last</th></tr></thead><tbody>${top.map((t) => `<tr>
+      <td><b>${esc(nm(t.Recipient))}</b></td><td class="num"><span class="obar ${t.Attacks / max > .66 ? "bad" : t.Attacks / max > .33 ? "warn" : ""}"><i style="width:${t.Attacks / max * 100}%"></i></span>${t.Attacks}</td>
+      <td class="num ${t.Delivered ? "down" : ""}">${t.Delivered}</td><td class="num">${fmtWhen(t.Last)}</td></tr>`).join("")}</tbody></table><div class="note">People at the top get the most attacks. Give them extra attention in training.</div>`
+      : '<div class="empty" style="color:var(--muted);border-color:var(--line)">No phishing or malware aimed at staff in 30 days.</div>';
+    const label = { "Phish ZAP": ["p-open", "Phishing"], "Malware ZAP": ["p-open", "Malware"], "Spam ZAP": ["p-risk", "Spam"], "Manual Remediation": ["p-part", "Removed by admin"], "Redelivery": ["p-done", "Released"] };
+    const rows = zap.filter((z) => z.ActionType !== "Redelivery");
+    $("zapBox").innerHTML = rows.length ? `<table><thead><tr><th>When</th><th>To</th><th>From / subject</th><th>Type</th><th>Clicked?</th></tr></thead><tbody>${rows.slice(0, 20).map((z) => `<tr>
+      <td class="num">${fmtWhen(z.Timestamp)}</td><td><b>${esc(nm(z.Recipient))}</b></td><td class="wrap small">${esc(z.SenderFromAddress || "")}<br><span class="muted">${esc(z.Subject || "")}</span></td>
+      <td><span class="pill ${(label[z.ActionType] || ["p-risk"])[0]}">${esc((label[z.ActionType] || [, z.ActionType])[1])}</span></td>
+      <td class="num">${z.Clicks ? `<b class="down">Yes (${z.Clicks})</b>` : '<span class="muted">No</span>'}</td></tr>`).join("")}</tbody></table><div class="note">These landed in an inbox and were removed later by Microsoft (or an admin). If "Clicked?" says Yes, check that person's account.</div>`
+      : '<div class="empty" style="color:var(--muted);border-color:var(--line)">Nothing had to be pulled back from inboxes in 30 days.</div>';
+  } catch (e) { $("targetBox").innerHTML = $("zapBox").innerHTML = `<span class="muted">Couldn't load: ${esc(e.message)}</span>`; }
+}
+
+/* --- Academy completion --- */
+async function loadAcademy(token) {
+  try {
+    const site = await graph(`/sites/avaibe1.sharepoint.com:/sites/SecurityTraining`, token);
+    const drives = (await graph(`/sites/${site.id}/drives`, token)).value || [];
+    const drive = drives.find((d) => d.name === "Course") || drives[0];
+    const file = async (p) => { const r = await fetch(`${GRAPH}/drives/${drive.id}/root:/${p}:/content`, { headers: { Authorization: "Bearer " + token } }); if (!r.ok) throw new Error(p + " " + r.status); return r.json(); };
+    const cat = await file("catalog.json");
+    const C = (cat.courses || []).find((c) => c.id === (cat.defaultCourse || "cyber-security-essentials")) || cat.courses[0];
+    const course = await file((C.path ? C.path.replace(/\/$/, "") + "/" : "") + "course.json");
+    const lists = (await graph(`/sites/${site.id}/lists?$select=id,displayName`, token)).value || [];
+    const L = lists.find((l) => l.displayName === "Training results");
+    const items = (await graphAll(`/sites/${site.id}/lists/${L.id}/items?$expand=fields($select=Email,StaffName,Course,Module,Kind,Passed,Created)&$top=999`, token, 10000)).map((i) => i.fields || {});
+    const mods = (course.modules || []).map((m) => m.id), finalOn = course.final?.enabled !== false && (course.final?.questions || []).length > 0;
+    const isP = (i) => i.Passed === true || i.Passed === "Yes";
+    const people = (C.assignTo === "selected" ? (C.assignees || []) : (C.assignees || [])).map((a) => {
+      const mine = items.filter((i) => (i.Email || "").toLowerCase() === a.mail.toLowerCase() && (i.Course || C.id) === C.id);
+      const passedN = mods.filter((m) => mine.some((i) => i.Kind === "quiz" && +i.Module === m && isP(i))).length;
+      const fin = mine.some((i) => i.Kind === "final" && isP(i));
+      const done = passedN === mods.length && (!finalOn || fin);
+      const last = mine.map((i) => i.Created).sort().pop();
+      return { name: a.name || nm(a.mail), mail: a.mail, passedN, done, last, started: mine.length > 0, due: a.due || C.dueDate };
+    }).sort((x, y) => (x.done - y.done) || (x.passedN - y.passedN));
+    const done = people.filter((p) => p.done).length;
+    const due = C.dueDate ? new Date(C.dueDate + "T23:59:59+04:00") : null, daysLeft = due ? Math.ceil((due - Date.now()) / 86400000) : null;
+    $("i-acad").textContent = `${done}/${people.length}`;
+    $("i-acad-d").textContent = daysLeft != null ? (daysLeft >= 0 ? `${daysLeft} days to deadline` : `deadline passed`) : "";
+    setTile("t-acad", done === people.length ? "ok" : daysLeft != null && daysLeft < 0 ? "bad" : "warn");
+    $("acadDue").textContent = due ? "Due " + due.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
+    const total = mods.length + (finalOn ? 1 : 0);
+    $("acadBox").innerHTML = people.length ? `<div class="tablewrap" style="border:none"><table><thead><tr><th>Staff</th><th>Progress</th><th>Status</th><th>Last activity</th></tr></thead><tbody>${people.map((p) => {
+      const pc = Math.round((p.passedN + (p.done && finalOn ? 1 : 0)) / Math.max(1, total) * 100);
+      return `<tr><td class="wrap"><b>${esc(p.name)}</b><br><span class="muted small">${esc(p.mail)}</span></td>
+      <td class="num"><span class="obar ${p.done ? "" : pc ? "warn" : "bad"}"><i style="width:${pc}%"></i></span>${p.passedN}/${mods.length} modules</td>
+      <td><span class="pill ${p.done ? "p-done" : p.started ? "p-part" : "p-open"}">${p.done ? "Complete" : p.started ? "In progress" : "Not started"}</span></td>
+      <td class="num">${p.last ? fmtWhen(p.last) : '<span class="muted">—</span>'}</td></tr>`; }).join("")}</tbody></table></div><div class="note"><a href="https://academy.avaibe.com/" target="_blank" rel="noopener">Open Avaibe Academy</a> for full details and to send reminders.</div>`
+      : '<span class="muted">Nobody is assigned to the course yet.</span>';
+  } catch (e) { $("acadBox").innerHTML = `<span class="muted">Couldn't load Academy data: ${esc(e.message)}</span>`; $("i-acad").textContent = "N/A"; }
+}
+setInterval(() => { if (!$("app").hidden && document.visibilityState === "visible" && idToken) loadIdentity(); }, 15 * 60000);
 
 function fmt(n, d = 2) { return (Math.round(n * 10 ** d) / 10 ** d).toLocaleString(undefined, { maximumFractionDigits: d }); }
 
